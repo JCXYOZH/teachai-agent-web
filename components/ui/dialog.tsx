@@ -1,7 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@/lib/utils/cn';
@@ -16,6 +16,28 @@ interface DialogProps {
   size?: 'md' | 'lg';
 }
 
+// 与浏览器 Tab 顺序一致的可聚焦元素；[hidden] 与 tabindex=-1 的元素在下面再过滤。
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'button:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  'audio[controls]',
+  'video[controls]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function getFocusableElements(panel: HTMLElement): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) => element.tabIndex >= 0 && !element.closest('[hidden]'),
+  );
+}
+
 export function Dialog({
   open,
   onClose,
@@ -27,24 +49,62 @@ export function Dialog({
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  // 键盘处理器挂在 document 上，用 ref 取最新的 onClose，避免 onClose 引用变化时重跑焦点逻辑。
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) {
       return undefined;
     }
+    const panel = panelRef.current;
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) {
+        return;
+      }
+      const focusable = getFocusableElements(panel);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const current = document.activeElement;
+      const outsidePanel = !(current instanceof HTMLElement) || !panel.contains(current);
+      if (event.shiftKey && (outsidePanel || current === first || current === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (outsidePanel || current === last || current === panel)) {
+        event.preventDefault();
+        first.focus();
       }
     };
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeyDown);
+    // 打开后把焦点移进对话框；内容已自行聚焦（autoFocus 等）时不抢占。
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
     };
-  }, [onClose, open]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') {
     return null;
@@ -60,12 +120,14 @@ export function Dialog({
       }}
     >
       <div
+        ref={panelRef}
         role='dialog'
         aria-modal='true'
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
         className={cn(
-          'relative max-h-[92vh] w-full overflow-y-auto border border-ink/15 bg-paper shadow-stage',
+          'relative max-h-[92vh] w-full overflow-y-auto border border-ink/15 bg-paper shadow-stage outline-none',
           'animate-rise rounded-t-[12px] p-6 sm:rounded-none sm:p-7',
           size === 'lg' ? 'sm:max-w-3xl' : 'sm:max-w-xl',
         )}
