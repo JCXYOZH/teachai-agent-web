@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -106,20 +106,33 @@ export function TeacherChat({
   const scrollRef = useRef<HTMLDivElement>(null);
   const captions = groupedCaptions(messages);
 
+  const queryClient = useQueryClient();
   const threadQuery = useQuery({
     queryKey: ['course-chat', courseId],
     queryFn: () => getCourseChat(courseId),
     enabled: open,
   });
 
+  // Snapshots fetched before the last local change (a reply appended or the thread
+  // cleared) no longer describe the conversation, so a slow response must not
+  // overwrite it. `refreshThread` records the change and requests a fresh snapshot.
+  const localChangeAtRef = useRef(0);
+  const refreshThread = useCallback(() => {
+    localChangeAtRef.current = Date.now();
+    // invalidateQueries() alone leaves an initial load running, so cancel it first.
+    void queryClient.cancelQueries({ queryKey: ['course-chat', courseId] });
+    void queryClient.invalidateQueries({ queryKey: ['course-chat', courseId] });
+  }, [courseId, queryClient]);
+
   useEffect(() => {
-    if (!threadQuery.data) {
+    const data = threadQuery.data;
+    if (!data || threadQuery.dataUpdatedAt <= localChangeAtRef.current) {
       return;
     }
-    setMessages(threadQuery.data.messages);
-    setRemaining(threadQuery.data.remaining_today);
-    setDailyLimit(threadQuery.data.daily_limit);
-  }, [threadQuery.data]);
+    setMessages(data.messages);
+    setRemaining(data.remaining_today);
+    setDailyLimit(data.daily_limit);
+  }, [threadQuery.data, threadQuery.dataUpdatedAt]);
 
   useEffect(() => {
     if (!open) {
@@ -184,6 +197,7 @@ export function TeacherChat({
       setMessages((previous) => [...previous, result.question, result.reply]);
       setRemaining(result.remaining_today);
       setDailyLimit(result.daily_limit);
+      refreshThread();
     } catch (error) {
       setNotice(describeChatError(error));
       setDraft(message);
@@ -192,7 +206,7 @@ export function TeacherChat({
       setStreamingAnswer(null);
       setSending(false);
     }
-  }, [courseId, draft, includeMaterials, sceneId, sending, stageId]);
+  }, [courseId, draft, includeMaterials, refreshThread, sceneId, sending, stageId]);
 
   const handleClear = useCallback(async () => {
     if (clearing) {
@@ -203,13 +217,14 @@ export function TeacherChat({
     try {
       await clearCourseChat(courseId);
       setMessages([]);
+      refreshThread();
       setConfirmingClear(false);
     } catch (error) {
       setNotice(describeChatError(error));
     } finally {
       setClearing(false);
     }
-  }, [clearing, courseId]);
+  }, [clearing, courseId, refreshThread]);
 
   if (!open || typeof document === 'undefined') {
     return null;

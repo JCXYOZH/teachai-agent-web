@@ -45,26 +45,34 @@ function thread(messages: ChatMessage[], remaining = 198): ChatThread {
   };
 }
 
+/** The thread the server returns once `reply` has been stored. */
+function threadAfter(reply: ChatReply): ChatThread {
+  return thread([reply.question, reply.reply], reply.remaining_today);
+}
+
 function renderChat(
   overrides: Partial<ComponentProps<typeof TeacherChat>> = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={client}>
-      <TeacherChat
-        courseId='course-1'
-        stageId='stage-1'
-        stageTitle='极限与连续'
-        sceneId='scene-2'
-        sceneTitle='检查理解'
-        open
-        onClose={() => {}}
-        {...overrides}
-      />
-    </QueryClientProvider>,
-  );
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <TeacherChat
+          courseId='course-1'
+          stageId='stage-1'
+          stageTitle='极限与连续'
+          sceneId='scene-2'
+          sceneTitle='检查理解'
+          open
+          onClose={() => {}}
+          {...overrides}
+        />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 beforeEach(() => {
@@ -96,7 +104,6 @@ describe('TeacherChat', () => {
   });
 
   it('sends the current scene context and appends the reply', async () => {
-    chatApi.getCourseChat.mockResolvedValue(thread([]));
     const reply: ChatReply = {
       course_id: 'course-1',
       session_id: 'session-1',
@@ -112,6 +119,9 @@ describe('TeacherChat', () => {
       daily_used: 1,
       remaining_today: 199,
     };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
     chatApi.streamCourseChatMessage.mockResolvedValue(reply);
 
     renderChat();
@@ -139,7 +149,18 @@ describe('TeacherChat', () => {
   });
 
   it('clears the draft immediately and shows the thinking state', async () => {
-    chatApi.getCourseChat.mockResolvedValue(thread([]));
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: '先清空我' }),
+      reply: message({ id: 'a1', role: 'assistant', content: 'THINKING-DONE' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
     let resolveSend: (value: ChatReply) => void = () => {};
     chatApi.streamCourseChatMessage.mockReturnValue(
       new Promise<ChatReply>((resolve) => {
@@ -159,15 +180,7 @@ describe('TeacherChat', () => {
     expect(screen.getAllByText('先清空我').length).toBeGreaterThan(0);
 
     await act(async () => {
-      resolveSend({
-        course_id: 'course-1',
-        session_id: 'session-1',
-        question: message({ id: 'q1', role: 'user', content: '先清空我' }),
-        reply: message({ id: 'a1', role: 'assistant', content: 'THINKING-DONE' }),
-        daily_limit: 200,
-        daily_used: 1,
-        remaining_today: 199,
-      });
+      resolveSend(reply);
     });
 
     expect(await screen.findByText('THINKING-DONE')).toBeInTheDocument();
@@ -176,7 +189,6 @@ describe('TeacherChat', () => {
   });
 
   it('renders streamed deltas before the reply completes', async () => {
-    chatApi.getCourseChat.mockResolvedValue(thread([]));
     let finish: (value: ChatReply) => void = () => {};
     let emit: (text: string) => void = () => {};
     chatApi.streamCourseChatMessage.mockImplementation(
@@ -190,6 +202,18 @@ describe('TeacherChat', () => {
           emit = (text) => handlers.onDelta?.(text);
         }),
     );
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: 'STREAM-PREVIEW' }),
+      reply: message({ id: 'a1', role: 'assistant', content: 'FINAL-ANSWER' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
 
     renderChat();
     const input = await screen.findByRole('textbox');
@@ -204,15 +228,7 @@ describe('TeacherChat', () => {
     expect(await screen.findByText('PARTIAL-ANSWER')).toBeInTheDocument();
 
     await act(async () => {
-      finish({
-        course_id: 'course-1',
-        session_id: 'session-1',
-        question: message({ id: 'q1', role: 'user', content: 'STREAM-PREVIEW' }),
-        reply: message({ id: 'a1', role: 'assistant', content: 'FINAL-ANSWER' }),
-        daily_limit: 200,
-        daily_used: 1,
-        remaining_today: 199,
-      });
+      finish(reply);
     });
 
     expect(await screen.findByText('FINAL-ANSWER')).toBeInTheDocument();
@@ -264,8 +280,7 @@ describe('TeacherChat', () => {
   });
 
   it('sends on Enter and keeps newlines for Shift+Enter', async () => {
-    chatApi.getCourseChat.mockResolvedValue(thread([]));
-    chatApi.streamCourseChatMessage.mockResolvedValue({
+    const reply: ChatReply = {
       course_id: 'course-1',
       session_id: 'session-1',
       question: message({ id: 'q1', role: 'user', content: '第一行' }),
@@ -273,7 +288,11 @@ describe('TeacherChat', () => {
       daily_limit: 200,
       daily_used: 1,
       remaining_today: 199,
-    });
+    };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
+    chatApi.streamCourseChatMessage.mockResolvedValue(reply);
 
     renderChat();
     await screen.findByText('还没有提问。');
@@ -307,9 +326,9 @@ describe('TeacherChat', () => {
   });
 
   it('clears the whole conversation after confirmation', async () => {
-    chatApi.getCourseChat.mockResolvedValue(
-      thread([message({ id: 'm1', content: 'OLD-MESSAGE' })]),
-    );
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([message({ id: 'm1', content: 'OLD-MESSAGE' })]))
+      .mockResolvedValueOnce(thread([]));
     chatApi.clearCourseChat.mockResolvedValue(undefined);
 
     renderChat();
@@ -323,6 +342,11 @@ describe('TeacherChat', () => {
     });
     expect(await screen.findByText('还没有提问。')).toBeInTheDocument();
     expect(screen.queryByText('OLD-MESSAGE')).not.toBeInTheDocument();
+    // The stored thread is refetched so a snapshot requested before the clear cannot
+    // bring the messages back.
+    await waitFor(() => {
+      expect(chatApi.getCourseChat).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('counts characters and blocks sending past the limit', async () => {
@@ -345,6 +369,111 @@ describe('TeacherChat', () => {
 
     expect(screen.getByText(`20 / ${CHAT_MAX_MESSAGE_CHARS} 字`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /发送/ })).not.toBeDisabled();
+  });
+
+  it('does not let a slow thread snapshot overwrite the appended reply', async () => {
+    const oldMessage = message({ id: 'm1', content: 'OLD-MESSAGE' });
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: '为什么取趋近？' }),
+      reply: message({ id: 'a1', role: 'assistant', content: 'APPENDED-REPLY' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    let resolveSlowThread: (value: ChatThread) => void = () => {};
+    chatApi.getCourseChat.mockImplementationOnce(
+      () =>
+        new Promise<ChatThread>((resolve) => {
+          resolveSlowThread = resolve;
+        }),
+    );
+    // The refetch after the reply lands a little later than the local change.
+    chatApi.getCourseChat.mockImplementationOnce(
+      () =>
+        new Promise<ChatThread>((resolve) => {
+          setTimeout(() => resolve(thread([oldMessage, reply.question, reply.reply], 199)), 5);
+        }),
+    );
+    let resolveStream: (value: ChatReply) => void = () => {};
+    chatApi.streamCourseChatMessage.mockImplementationOnce(
+      () =>
+        new Promise<ChatReply>((resolve) => {
+          resolveStream = resolve;
+        }),
+    );
+
+    renderChat();
+    await waitFor(() => {
+      expect(chatApi.getCourseChat).toHaveBeenCalledTimes(1);
+    });
+    // The thread is still loading when the user asks a question.
+    await userEvent.type(screen.getByLabelText('向老师提问'), '为什么取趋近？{Enter}');
+    await screen.findByText('老师正在思考…');
+
+    await act(async () => {
+      resolveStream(reply);
+    });
+    expect(await screen.findByText('APPENDED-REPLY')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(chatApi.getCourseChat).toHaveBeenCalledTimes(2);
+    });
+
+    // The snapshot requested before the reply existed arrives afterwards.
+    await act(async () => {
+      resolveSlowThread(thread([oldMessage], 197));
+    });
+    expect(screen.getByText('APPENDED-REPLY')).toBeInTheDocument();
+    expect(screen.getByText('今日剩余 199 / 200 次')).toBeInTheDocument();
+
+    // The refreshed snapshot contains both the history and the new exchange.
+    expect(await screen.findByText('OLD-MESSAGE')).toBeInTheDocument();
+    expect(screen.getByText('APPENDED-REPLY')).toBeInTheDocument();
+    expect(screen.getAllByText('为什么取趋近？')).toHaveLength(1);
+  });
+
+  it('ignores a thread snapshot that was fetched before the last local change', async () => {
+    const oldMessage = message({ id: 'm1', content: 'OLD-MESSAGE' });
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: '为什么取趋近？' }),
+      reply: message({ id: 'a1', role: 'assistant', content: 'APPENDED-REPLY' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    chatApi.getCourseChat.mockImplementation(() => new Promise<ChatThread>(() => {}));
+    chatApi.streamCourseChatMessage.mockResolvedValue(reply);
+
+    const { client } = renderChat();
+    await userEvent.type(screen.getByLabelText('向老师提问'), '为什么取趋近？{Enter}');
+    expect(await screen.findByText('APPENDED-REPLY')).toBeInTheDocument();
+
+    // A snapshot whose fetch predates the appended reply reaches the component only
+    // now; applying it would drop the exchange the user just had.
+    await act(async () => {
+      client.setQueryData(['course-chat', 'course-1'], thread([oldMessage], 197), {
+        updatedAt: Date.now() - 1000,
+      });
+    });
+    expect(screen.getByText('APPENDED-REPLY')).toBeInTheDocument();
+    expect(screen.queryByText('OLD-MESSAGE')).not.toBeInTheDocument();
+    expect(screen.getByText('今日剩余 199 / 200 次')).toBeInTheDocument();
+
+    // A snapshot fetched after the change is applied as usual (the whole test runs
+    // within one millisecond, so the fetch time is made explicit).
+    await act(async () => {
+      client.setQueryData(
+        ['course-chat', 'course-1'],
+        thread([oldMessage, reply.question, reply.reply], 199),
+        { updatedAt: Date.now() + 1000 },
+      );
+    });
+    expect(screen.getByText('OLD-MESSAGE')).toBeInTheDocument();
+    expect(screen.getByText('APPENDED-REPLY')).toBeInTheDocument();
+    expect(screen.getAllByText('为什么取趋近？')).toHaveLength(1);
   });
 
   it('does not load anything while closed', () => {
