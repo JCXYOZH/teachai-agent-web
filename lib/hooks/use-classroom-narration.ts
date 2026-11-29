@@ -35,8 +35,12 @@ export function useClassroomNarration({
 
   const retryNarration = useCallback(
     async (jobId: string) => {
+      narrationAbortRef.current?.abort();
+      const controller = new AbortController();
+      narrationAbortRef.current = controller;
       try {
         await retryGenerationJobFlow(jobId, {
+          signal: controller.signal,
           onProgress: (update) =>
             setNarrationProgress({
               message: update.message,
@@ -57,6 +61,9 @@ export function useClassroomNarration({
         });
       } catch (error) {
         setNarrationProgress(null);
+        if (error instanceof JobPollAbortedError) {
+          return;
+        }
         toast.error(
           error instanceof ApiError ? error.message : '旁白重试失败，请稍后再试',
         );

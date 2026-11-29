@@ -43,8 +43,12 @@ export function useClassroomIllustration({
 
   const retryIllustration = useCallback(
     async (jobId: string) => {
+      illustrationAbortRef.current?.abort();
+      const controller = new AbortController();
+      illustrationAbortRef.current = controller;
       try {
         await retryGenerationJobFlow(jobId, {
+          signal: controller.signal,
           onProgress: (update) =>
             setIllustrationProgress({
               message: update.message,
@@ -64,6 +68,9 @@ export function useClassroomIllustration({
         });
       } catch (error) {
         setIllustrationProgress(null);
+        if (error instanceof JobPollAbortedError) {
+          return;
+        }
         toast.error(
           error instanceof ApiError ? error.message : '配图重试失败，请稍后再试',
         );

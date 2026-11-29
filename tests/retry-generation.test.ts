@@ -60,4 +60,34 @@ describe('retryGenerationJobFlow', () => {
     expect(finished.status).toBe('completed');
     expect(finished.scene_count).toBe(6);
   });
+
+  it('does not call the API when the signal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const error = await retryGenerationJobFlow('job-1', {
+      signal: controller.signal,
+      onDone: vi.fn(),
+    }).catch((value: unknown) => value);
+
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(api.retryGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it('aborts the polling loop when the signal fires mid-flight', async () => {
+    const controller = new AbortController();
+    const onDone = vi.fn();
+    api.retryGenerationJob.mockResolvedValue(job({ id: 'job-2', status: 'queued' }));
+    api.getGenerationJob.mockResolvedValue(job({ id: 'job-2', status: 'running' }));
+
+    const error = await retryGenerationJobFlow('job-1', {
+      signal: controller.signal,
+      onProgress: () => controller.abort(),
+      onDone,
+    }).catch((value: unknown) => value);
+
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(api.getGenerationJob).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });

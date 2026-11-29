@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -104,6 +104,22 @@ describe('LoginForm', () => {
       });
     });
     expect(navigation.replace).toHaveBeenCalledWith('/knowledge');
+  });
+
+  it('rejects a next destination that contains a backslash', async () => {
+    authMocks.loginUser.mockResolvedValue(session);
+    navigation.searchParams = new URLSearchParams('next=/\\evil.com');
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText('手机号或邮箱'), 'teacher@example.com');
+    await user.type(screen.getByLabelText('密码'), 'Teach1234');
+    await user.click(screen.getByRole('button', { name: /进入备课桌/ }));
+
+    await waitFor(() => {
+      expect(authMocks.loginUser).toHaveBeenCalled();
+    });
+    expect(navigation.replace).toHaveBeenCalledWith('/library');
   });
 
   it('logs in with a phone number', async () => {
@@ -343,6 +359,41 @@ describe('LoginForm', () => {
       await screen.findByText(/当前网络 1 小时内发送的验证码过多/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '60 分钟后重发' })).toBeDisabled();
+  });
+
+  it('re-derives the cooldown from the wall clock when the tab becomes visible', async () => {
+    authMocks.sendRegistrationCode.mockRejectedValue(
+      new ApiError(429, 'EMAIL_SEND_RATE_LIMITED', 'Too many verification email requests', {
+        retry_after: 3600,
+        scope: 'ip_hour',
+      }),
+    );
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.click(screen.getByRole('tab', { name: '创建账号' }));
+    await user.click(screen.getByRole('button', { name: '使用邮箱注册' }));
+    await user.type(screen.getByLabelText('邮箱'), 'teacher@example.com');
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+
+    expect(
+      await screen.findByText(/当前网络 1 小时内发送的验证码过多/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '60 分钟后重发' })).toBeDisabled();
+
+    // 模拟后台标签页：定时器被节流，但墙钟已经走过 30 分钟。
+    const wallClock = Date.now() + 30 * 60 * 1000;
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(wallClock);
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(
+        await screen.findByRole('button', { name: '30 分钟后重发' }),
+      ).toBeDisabled();
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('keeps the form open when the phone code is rejected', async () => {

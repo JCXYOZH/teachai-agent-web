@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@/lib/api/client';
+import { ApiError, ApiNetworkError } from '@/lib/api/client';
 import type { GenerationJob } from '@/lib/api/types';
 import { waitForGenerationJob } from '@/lib/classroom/wait-for-job';
 
@@ -68,6 +68,52 @@ describe('waitForGenerationJob', () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBe('CLASSROOM_INVALID_RESPONSE');
+  });
+
+  it('tolerates transient polling errors and completes once the API recovers', async () => {
+    const completed: GenerationJob = {
+      ...running,
+      status: 'completed',
+      progress: 100,
+      message: 'Classroom ready',
+    };
+    api.getGenerationJob
+      .mockRejectedValueOnce(new ApiNetworkError())
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(completed);
+
+    const result = await waitForGenerationJob('job-1', { intervalMs: 0 });
+
+    expect(result.status).toBe('completed');
+    expect(api.getGenerationJob).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after the configured number of consecutive transient failures', async () => {
+    api.getGenerationJob.mockRejectedValue(
+      new ApiError(503, 'SERVICE_UNAVAILABLE', 'Upstream unavailable'),
+    );
+
+    const error = await waitForGenerationJob('job-1', {
+      intervalMs: 0,
+      maxTransientFailures: 2,
+    }).catch((value: unknown) => value);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(503);
+    expect(api.getGenerationJob).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry non-transient polling errors', async () => {
+    api.getGenerationJob.mockRejectedValue(
+      new ApiError(404, 'GENERATION_JOB_NOT_FOUND', 'Job not found'),
+    );
+
+    const error = await waitForGenerationJob('job-1', { intervalMs: 0 }).catch(
+      (value: unknown) => value,
+    );
+
+    expect((error as ApiError).status).toBe(404);
+    expect(api.getGenerationJob).toHaveBeenCalledTimes(1);
   });
 
   it('stops polling when the abort signal fires', async () => {

@@ -35,8 +35,12 @@ export function useClassroomExport({ courseId }: { courseId: string }) {
 
   const retryExport = useCallback(
     async (jobId: string) => {
+      exportAbortRef.current?.abort();
+      const controller = new AbortController();
+      exportAbortRef.current = controller;
       try {
         await retryGenerationJobFlow(jobId, {
+          signal: controller.signal,
           onProgress: (update) =>
             setExportProgress({
               message: update.message,
@@ -56,6 +60,9 @@ export function useClassroomExport({ courseId }: { courseId: string }) {
         });
       } catch (error) {
         setExportProgress(null);
+        if (error instanceof JobPollAbortedError) {
+          return;
+        }
         toast.error(
           error instanceof ApiError ? error.message : '导出重试失败，请稍后再试',
         );

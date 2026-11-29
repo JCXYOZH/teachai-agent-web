@@ -42,6 +42,7 @@ export function useAuthForm({
   const [codeNotice, setCodeNotice] = useState<string | null>(null);
   const [sendingCode, setSendingCode] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
   const [sentTarget, setSentTarget] = useState<string | null>(null);
   const resolver = useMemo(() => zodResolver(buildSchema(mode)), [mode]);
   const {
@@ -68,13 +69,34 @@ export function useAuthForm({
   const contactValue = watch('contact') ?? '';
   const codeField = register('code');
 
+  // 倒计时以绝对截止时间为准：后台标签页会节流定时器，逐秒累减会越走越慢。
+  const startCooldown = (total: number) => {
+    setSeconds(total);
+    setCooldownUntil(total > 0 ? Date.now() + total * 1000 : 0);
+  };
+
   useEffect(() => {
-    if (seconds <= 0) {
+    if (cooldownUntil <= 0) {
       return;
     }
-    const timer = window.setTimeout(() => setSeconds((value) => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [seconds]);
+    const update = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((cooldownUntil - Date.now()) / 1000),
+      );
+      setSeconds(remaining);
+      if (remaining <= 0) {
+        setCooldownUntil(0);
+      }
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [cooldownUntil]);
 
   useEffect(() => {
     if (!sentTarget) {
@@ -83,6 +105,7 @@ export function useAuthForm({
     if (normalizeContact(channel, contactValue) !== sentTarget) {
       setSentTarget(null);
       setSeconds(0);
+      setCooldownUntil(0);
       setCodeNotice(null);
       setCodeError(null);
     }
@@ -121,7 +144,7 @@ export function useAuthForm({
         activeChannel,
       );
       setSentTarget(normalizeContact(activeChannel, contact));
-      setSeconds(response.resend_after);
+      startCooldown(response.resend_after);
       setCodeNotice(
         `验证码已发送至 ${response.target}，${Math.max(
           1,
@@ -134,7 +157,7 @@ export function useAuthForm({
     } catch (error) {
       if (error instanceof ApiError && COOLDOWN_ERROR_CODES.has(error.code)) {
         setSentTarget(normalizeContact(activeChannel, contact));
-        setSeconds(retryAfterSeconds(error.details));
+        startCooldown(retryAfterSeconds(error.details));
       }
       if (
         error instanceof ApiError &&

@@ -27,7 +27,12 @@ const copy = {
 };
 
 function safeDestination(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/library';
+  return value &&
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !value.includes('\\')
+    ? value
+    : '/library';
 }
 
 interface AuthFormProps {
