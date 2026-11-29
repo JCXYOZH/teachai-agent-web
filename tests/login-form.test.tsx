@@ -324,6 +324,27 @@ describe('LoginForm', () => {
     expect(screen.getByRole('button', { name: '60 分钟后重发' })).toBeDisabled();
   });
 
+  it('explains the shared network limit when the server reports the ip_hour scope', async () => {
+    authMocks.sendRegistrationCode.mockRejectedValue(
+      new ApiError(429, 'EMAIL_SEND_RATE_LIMITED', 'Too many verification email requests', {
+        retry_after: 3600,
+        scope: 'ip_hour',
+      }),
+    );
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.click(screen.getByRole('tab', { name: '创建账号' }));
+    await user.click(screen.getByRole('button', { name: '使用邮箱注册' }));
+    await user.type(screen.getByLabelText('邮箱'), 'teacher@example.com');
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+
+    expect(
+      await screen.findByText(/当前网络 1 小时内发送的验证码过多/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '60 分钟后重发' })).toBeDisabled();
+  });
+
   it('keeps the form open when the phone code is rejected', async () => {
     authMocks.sendRegistrationCode.mockResolvedValue(phoneCodeResponse);
     authMocks.registerUser.mockRejectedValue(

@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api/client';
 import {
   cooldownLabel,
   messageForError,
+  rateLimitScope,
   retryAfterSeconds,
 } from '@/lib/utils/auth-errors';
 
@@ -14,6 +15,45 @@ describe('auth error helpers', () => {
     ).toBe('发送太频繁，请稍后再试。');
     expect(
       messageForError(new ApiError(429, 'EMAIL_SEND_RATE_LIMITED', 'Too many email')),
+    ).toBe('发送太频繁，请稍后再试。');
+  });
+
+  it('explains which window was hit when the server reports a scope', () => {
+    expect(
+      messageForError(
+        new ApiError(429, 'EMAIL_SEND_RATE_LIMITED', 'Too many', {
+          retry_after: 3600,
+          scope: 'target',
+        }),
+      ),
+    ).toBe('该邮箱 1 小时内收到的验证码已达上限，请倒计时结束后再试。');
+    expect(
+      messageForError(
+        new ApiError(429, 'SMS_SEND_RATE_LIMITED', 'Too many', {
+          retry_after: 45,
+          scope: 'ip_minute',
+        }),
+      ),
+    ).toBe('当前网络发送验证码过于频繁，请倒计时结束后再试。');
+    expect(
+      messageForError(
+        new ApiError(429, 'SMS_SEND_RATE_LIMITED', 'Too many', {
+          retry_after: 3600,
+          scope: 'ip_hour',
+        }),
+      ),
+    ).toBe(
+      '当前网络 1 小时内发送的验证码过多（校园网/公司网络共享出口），可更换网络或稍后再试。',
+    );
+  });
+
+  it('keeps the generic message when the scope is missing or unknown', () => {
+    expect(rateLimitScope(undefined)).toBeNull();
+    expect(rateLimitScope({ scope: 'galaxy' })).toBeNull();
+    expect(
+      messageForError(
+        new ApiError(429, 'SMS_SEND_RATE_LIMITED', 'Too many', { scope: 'galaxy' }),
+      ),
     ).toBe('发送太频繁，请稍后再试。');
   });
 
