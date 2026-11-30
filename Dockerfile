@@ -9,15 +9,17 @@
 FROM node:16.16.0-slim AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-# lockfile 的 resolved 已指向 npmmirror；再固定 registry 作为兜底，
-# 需要官方源时用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖。
-ARG NPM_REGISTRY=https://registry.npmmirror.com
+# lockfile 的 resolved 指向 npmmirror；NPM_REGISTRY 会同时改写 lockfile 里的 host 与 npm 的 registry。
+# 默认用腾讯镜像：生产服务器到 npmmirror 的大包链路会挂起（37 MB 的 @next/swc 连续两次超时），
+# 腾讯镜像同一文件实测 5.6 MB/s。换回其他源：--build-arg NPM_REGISTRY=https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://mirrors.cloud.tencent.com/npm
 COPY package.json package-lock.json .npmrc ./
 # .npmrc 把缓存放在 /app/.npm-cache，挂载点必须与之一致，否则缓存落进镜像层、无法跨构建复用。
 # 国内链路下镜像源偶发挂起（socket 长时间无数据直至超时）：降低并发、缩短空闲超时并加重试；
-# 已下载的包留在缓存挂载里，重跑构建只补下缺失的部分。
+# 已下载的包留在缓存挂载里（按内容哈希索引，换源后仍可复用），重跑构建只补下缺失的部分。
 RUN --mount=type=cache,target=/app/.npm-cache \
-    npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}" \
+    sed -i "s#https://registry.npmmirror.com#${NPM_REGISTRY%/}#g" package-lock.json \
+ && npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}" \
         --maxsockets=5 --fetch-retries=5 --fetch-retry-mintimeout=20000 \
         --fetch-retry-maxtimeout=120000 --fetch-timeout=180000
 
