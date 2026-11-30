@@ -9,9 +9,13 @@
 FROM node:16.16.0-slim AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+# lockfile 的 resolved 已指向 npmmirror；再固定 registry 作为兜底，
+# 需要官方源时用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖。
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 COPY package.json package-lock.json .npmrc ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --no-audit --no-fund
+# .npmrc 把缓存放在 /app/.npm-cache，挂载点必须与之一致，否则缓存落进镜像层、无法跨构建复用。
+RUN --mount=type=cache,target=/app/.npm-cache \
+    npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}"
 
 FROM node:16.16.0-slim AS builder
 WORKDIR /app
