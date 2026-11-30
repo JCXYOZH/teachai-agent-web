@@ -1,15 +1,32 @@
+# 依赖与构建产物
 node_modules
 .next
 .npm-cache
 coverage
+out
+*.tsbuildinfo
+npm-debug.log*
+.next-dev*.log
+.DS_Store
+
+# 测试与文档：shots/ 截图约 4 MB，copyright/ 本地产物近 50 MB，都不参与构建
 tests
 vitest.config.ts
-README.md
+shots
+copyright
+**/*.md
+LICENSE
+
+# IDE / Git / 本地环境
 .idea
 .vscode
 .git
+.gitignore
 .env
 .env.*
 !.env.example
-*.tsbuildinfo
-npm-debug.log*
+
+# 镜像与编排定义本身：Dockerfile 由 BuildKit 单独读取，不需要进入上下文
+Dockerfile
+.dockerignore
+docker-compose*.yml

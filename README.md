@@ -220,7 +220,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 - `next.config.mjs` 已开启 `output: 'standalone'`，运行镜像只包含 `server.js`、`.next/static` 和 `public`。
 - `NEXT_PUBLIC_API_BASE_URL` 是构建期变量，生产值由 `docker-compose.prod.yml` 的 `build.args` 传成相对路径 `/api/v1`；修改后必须重新构建镜像，重启容器无效。
-- 镜像内 `npm ci` 固定走 `https://registry.npmmirror.com`（lockfile 的 `resolved` 本就指向 npmmirror；`--build-arg NPM_REGISTRY=https://registry.npmjs.org` 可覆盖），npm 缓存通过 BuildKit 缓存挂载复用，`package-lock.json` 变动时不会整包重下。
+- 镜像内 `npm ci` 固定走 `https://registry.npmmirror.com`（lockfile 的 `resolved` 本就指向 npmmirror；`--build-arg NPM_REGISTRY=https://registry.npmjs.org` 可覆盖），npm 缓存通过 BuildKit 缓存挂载复用，`package-lock.json` 变动时不会整包重下；并发降为 5、重试提到 5 次以应对镜像源偶发挂起，构建失败后直接重跑即可续传。截图 `shots/`、本地产物 `copyright/` 等已在 `.dockerignore` 排除。
 - 运行镜像以非 root 用户 `10001:10001` 监听 `49153`，`HEALTHCHECK` 探测 `/login`。
 - 生产 compose 使用 `network_mode: host`，前端直接监听 `49153`，不创建 bridge 网络、不做端口映射。
 - 字体已本地化到 `app/fonts`，`app/layout.tsx` 使用 `next/font/local`，构建过程不访问外网字体服务。

@@ -14,8 +14,12 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 COPY package.json package-lock.json .npmrc ./
 # .npmrc 把缓存放在 /app/.npm-cache，挂载点必须与之一致，否则缓存落进镜像层、无法跨构建复用。
+# 国内链路下镜像源偶发挂起（socket 长时间无数据直至超时）：降低并发、缩短空闲超时并加重试；
+# 已下载的包留在缓存挂载里，重跑构建只补下缺失的部分。
 RUN --mount=type=cache,target=/app/.npm-cache \
-    npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}"
+    npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}" \
+        --maxsockets=5 --fetch-retries=5 --fetch-retry-mintimeout=20000 \
+        --fetch-retry-maxtimeout=120000 --fetch-timeout=180000
 
 FROM node:16.16.0-slim AS builder
 WORKDIR /app
