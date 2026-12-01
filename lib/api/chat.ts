@@ -1,4 +1,9 @@
-import { ApiError, apiRequest, apiStreamRequest } from '@/lib/api/client';
+import {
+  ApiError,
+  apiPath,
+  apiRequest,
+  apiStreamRequest,
+} from '@/lib/api/client';
 import type { ChatReply, ChatSendPayload, ChatThread } from '@/lib/api/types';
 
 export interface ChatStreamHandlers {
@@ -57,14 +62,14 @@ function parseJson<T>(value: string, message: string): T {
 }
 
 export function getCourseChat(courseId: string): Promise<ChatThread> {
-  return apiRequest<ChatThread>(`/courses/${courseId}/chat`);
+  return apiRequest<ChatThread>(apiPath('courses', courseId, 'chat'));
 }
 
 export function sendCourseChatMessage(
   courseId: string,
   payload: ChatSendPayload,
 ): Promise<ChatReply> {
-  return apiRequest<ChatReply>(`/courses/${courseId}/chat/messages`, {
+  return apiRequest<ChatReply>(apiPath('courses', courseId, 'chat', 'messages'), {
     method: 'POST',
     body: payload,
   });
@@ -76,7 +81,7 @@ export async function streamCourseChatMessage(
   handlers: ChatStreamHandlers = {},
 ): Promise<ChatReply> {
   const response = await apiStreamRequest(
-    `/courses/${courseId}/chat/messages/stream`,
+    apiPath('courses', courseId, 'chat', 'messages', 'stream'),
     {
       method: 'POST',
       headers: { Accept: 'text/event-stream' },
@@ -171,5 +176,5 @@ export async function streamCourseChatMessage(
 }
 
 export function clearCourseChat(courseId: string): Promise<void> {
-  return apiRequest<void>(`/courses/${courseId}/chat`, { method: 'DELETE' });
+  return apiRequest<void>(apiPath('courses', courseId, 'chat'), { method: 'DELETE' });
 }

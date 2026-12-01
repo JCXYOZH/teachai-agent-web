@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { ExportPanel } from '@/components/classroom/export-panel';
 import { IllustrationPanel } from '@/components/classroom/illustration-panel';
@@ -10,12 +10,12 @@ import { MobileSceneRail, SceneRail } from '@/components/classroom/scene-rail';
 import { StageViewport } from '@/components/classroom/stage-viewport';
 import { TeacherChat } from '@/components/classroom/teacher-chat';
 import { getClassroomResponses } from '@/lib/api/classroom';
-import { downloadMediaBlob } from '@/lib/api/media';
 import type { Classroom, ClassroomResult } from '@/lib/api/types';
 import { useClassroomPlayback } from '@/lib/classroom/use-classroom-playback';
 import { useClassroomExport } from '@/lib/hooks/use-classroom-export';
 import { useClassroomIllustration } from '@/lib/hooks/use-classroom-illustration';
 import { useClassroomNarration } from '@/lib/hooks/use-classroom-narration';
+import { useMediaObjectUrlCache } from '@/lib/hooks/use-media-object-url-cache';
 import { isSlideContent } from '@/lib/utils/classroom-scene';
 
 export function ClassroomPlayer({ classroom }: { classroom: Classroom }) {
@@ -23,35 +23,17 @@ export function ClassroomPlayer({ classroom }: { classroom: Classroom }) {
   const scenes = classroom.scenes;
   const [sceneIndex, setSceneIndex] = useState(0);
   const scene = scenes[sceneIndex];
-  const audioCacheRef = useRef<Map<string, string>>(new Map());
-
-  const clearAudioCache = useCallback(() => {
-    for (const url of audioCacheRef.current.values()) {
-      URL.revokeObjectURL(url);
-    }
-    audioCacheRef.current.clear();
-  }, []);
-
-  const loadAudio = useCallback(async (audioId: string) => {
-    const cached = audioCacheRef.current.get(audioId);
-    if (cached) {
-      return cached;
-    }
-    try {
-      const blob = await downloadMediaBlob(audioId);
-      const url = URL.createObjectURL(blob);
-      audioCacheRef.current.set(audioId, url);
-      return url;
-    } catch {
-      return null;
-    }
-  }, []);
+  const audioCache = useMediaObjectUrlCache();
+  const illustrationCache = useMediaObjectUrlCache();
 
   const playback = useClassroomPlayback(scene?.actions ?? [], scene?.id ?? '', {
-    loadAudio,
+    loadAudio: audioCache.load,
   });
 
-  const narration = useClassroomNarration({ classroom, clearAudioCache });
+  const narration = useClassroomNarration({
+    classroom,
+    clearAudioCache: audioCache.clear,
+  });
   const illustration = useClassroomIllustration({ classroom, scenes });
   const classroomExport = useClassroomExport({
     courseId: classroom.course_id,
@@ -127,6 +109,7 @@ export function ClassroomPlayer({ classroom }: { classroom: Classroom }) {
           sceneIndex={sceneIndex}
           classroom={classroom}
           playback={playback}
+          loadIllustration={illustrationCache.load}
           hiddenElementIds={hiddenElementIds}
           quizResults={quizResults}
           completedTasks={completedTasks}

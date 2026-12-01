@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api/client';
+import { apiPath, apiRequest } from '@/lib/api/client';
 import type {
   Classroom,
   ClassroomAnswerItem,
@@ -9,14 +9,14 @@ import type {
 } from '@/lib/api/types';
 
 export function getClassroom(courseId: string): Promise<Classroom> {
-  return apiRequest<Classroom>(`/courses/${courseId}/classroom`);
+  return apiRequest<Classroom>(apiPath('courses', courseId, 'classroom'));
 }
 
 export function generateClassroom(
   courseId: string,
   payload: ClassroomGeneratePayload = {},
 ): Promise<GenerationJob> {
-  return apiRequest<GenerationJob>(`/courses/${courseId}/classroom/generate`, {
+  return apiRequest<GenerationJob>(apiPath('courses', courseId, 'classroom', 'generate'), {
     method: 'POST',
     body: payload,
   });
@@ -28,7 +28,7 @@ export function submitClassroomResponses(
   responses: ClassroomAnswerItem[],
 ): Promise<ClassroomSubmitResult> {
   return apiRequest<ClassroomSubmitResult>(
-    `/courses/${courseId}/classroom/scenes/${sceneId}/responses`,
+    apiPath('courses', courseId, 'classroom', 'scenes', sceneId, 'responses'),
     { method: 'PUT', body: { responses } },
   );
 }
@@ -37,6 +37,6 @@ export function getClassroomResponses(
   courseId: string,
 ): Promise<ClassroomResponsesPayload> {
   return apiRequest<ClassroomResponsesPayload>(
-    `/courses/${courseId}/classroom/responses`,
+    apiPath('courses', courseId, 'classroom', 'responses'),
   );
 }

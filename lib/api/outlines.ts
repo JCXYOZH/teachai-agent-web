@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api/client';
+import { apiPath, apiRequest } from '@/lib/api/client';
 import type {
   CourseOutlineGeneratePayload,
   CourseOutlineSummary,
@@ -6,14 +6,14 @@ import type {
 } from '@/lib/api/types';
 
 export function getCourseOutline(courseId: string): Promise<CourseOutlineSummary> {
-  return apiRequest<CourseOutlineSummary>(`/courses/${courseId}/outline`);
+  return apiRequest<CourseOutlineSummary>(apiPath('courses', courseId, 'outline'));
 }
 
 export function generateCourseOutline(
   courseId: string,
   payload: CourseOutlineGeneratePayload = {},
 ): Promise<GenerationJob> {
-  return apiRequest<GenerationJob>(`/courses/${courseId}/outline/generate`, {
+  return apiRequest<GenerationJob>(apiPath('courses', courseId, 'outline', 'generate'), {
     method: 'POST',
     body: payload,
   });

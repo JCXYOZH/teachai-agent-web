@@ -21,6 +21,7 @@ import type {
   ClassroomScene,
 } from '@/lib/api/types';
 import type { ClassroomPlayback } from '@/lib/classroom/use-classroom-playback';
+import type { MediaObjectUrlLoader } from '@/lib/hooks/use-media-object-url-cache';
 import {
   isInteractiveContent,
   isPblContent,
@@ -37,6 +38,7 @@ export function StageViewport({
   sceneIndex,
   classroom,
   playback,
+  loadIllustration,
   hiddenElementIds,
   quizResults,
   completedTasks,
@@ -49,6 +51,7 @@ export function StageViewport({
   sceneIndex: number;
   classroom: Classroom;
   playback: ClassroomPlayback;
+  loadIllustration: MediaObjectUrlLoader;
   hiddenElementIds: string[];
   quizResults: ClassroomResult[];
   completedTasks: Record<string, boolean>;
@@ -145,6 +148,7 @@ export function StageViewport({
           <SlideStage
             canvas={scene.content.canvas}
             illustration={scene.content.illustration}
+            loadIllustration={loadIllustration}
             hiddenElementIds={hiddenElementIds}
             highlightedElementId={playback.highlighted}
           />

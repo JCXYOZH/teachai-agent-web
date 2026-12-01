@@ -1,6 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -20,6 +25,9 @@ import { MAX_UPLOAD_BYTES, isOversizedFile, isSupportedFile } from '@/lib/utils/
 import { errorMessage } from '@/lib/utils/errors';
 import { formatBytes } from '@/lib/utils/format';
 
+/** 素材书架每页条数；后端上限为 100，超出部分通过「加载更多」按 offset 翻页。 */
+export const ASSET_PAGE_SIZE = 100;
+
 function uploadErrorReason(error: unknown): string {
   if (error instanceof ApiError && error.code === 'FILE_TOO_LARGE') {
     return `超过 ${formatBytes(MAX_UPLOAD_BYTES)} 上限`;
@@ -30,6 +38,9 @@ function uploadErrorReason(error: unknown): string {
 export function useKnowledgeWorkspace() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // react-query 的 observer.fetch 默认 cancelRefetch，同一 tick 内连点两次「加载更多」
+  // 会取消第一次请求再发一次；isFetchingNextPage 要等重渲染才更新，所以用 ref 守卫。
+  const fetchingMoreRef = useRef(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim(), 280);
   const [selectedFolder, setSelectedFolder] = useState('all');
@@ -46,15 +57,22 @@ export function useKnowledgeWorkspace() {
     queryKey: ['courses', 'all-for-library'],
     queryFn: () => listCourses({ limit: 100 }),
   });
-  const assetsQuery = useQuery({
+  const assetsQuery = useInfiniteQuery({
     queryKey: ['assets', debouncedSearch, selectedFolder, selectedCourse],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       listAssets({
         q: debouncedSearch || undefined,
         folderId: selectedFolder === 'all' ? undefined : selectedFolder,
         courseId: selectedCourse === 'all' ? undefined : selectedCourse,
-        limit: 100,
+        limit: ASSET_PAGE_SIZE,
+        offset: typeof pageParam === 'number' ? pageParam : 0,
       }),
+    getNextPageParam: (lastPage) => {
+      const nextOffset = lastPage.offset + lastPage.items.length;
+      return lastPage.items.length > 0 && nextOffset < lastPage.total
+        ? nextOffset
+        : undefined;
+    },
   });
   const detailQuery = useQuery({
     queryKey: ['asset', previewAssetId],
@@ -172,8 +190,33 @@ export function useKnowledgeWorkspace() {
 
   const folders = foldersQuery.data ?? [];
   const courses = coursesQuery.data?.items ?? [];
-  const assets = assetsQuery.data?.items ?? [];
-  const total = assetsQuery.data?.total ?? 0;
+  const pages = assetsQuery.data?.pages ?? [];
+  // offset 翻页在上传/删除交错时可能让同一条素材出现在相邻两页，按 id 去重。
+  const seenAssetIds = new Set<string>();
+  const assets: Asset[] = [];
+  for (const page of pages) {
+    for (const asset of page.items) {
+      if (!seenAssetIds.has(asset.id)) {
+        seenAssetIds.add(asset.id);
+        assets.push(asset);
+      }
+    }
+  }
+  const total = pages.length > 0 ? pages[0].total : 0;
+  const hasMoreAssets = Boolean(assetsQuery.hasNextPage);
+  const isLoadingMoreAssets = assetsQuery.isFetchingNextPage;
+  const loadMoreAssets = () => {
+    if (!assetsQuery.hasNextPage || fetchingMoreRef.current) {
+      return;
+    }
+    fetchingMoreRef.current = true;
+    assetsQuery
+      .fetchNextPage()
+      .catch(() => undefined)
+      .finally(() => {
+        fetchingMoreRef.current = false;
+      });
+  };
 
   return {
     search,
@@ -200,6 +243,9 @@ export function useKnowledgeWorkspace() {
     courses,
     assets,
     total,
+    hasMoreAssets,
+    isLoadingMoreAssets,
+    loadMoreAssets,
     assetsQuery,
     detailQuery,
     uploadMutation,

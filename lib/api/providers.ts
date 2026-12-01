@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api/client';
+import { apiPath, apiRequest } from '@/lib/api/client';
 import type {
   ProviderConfig,
   ProviderConfigUpdate,
@@ -14,7 +14,7 @@ export function updateProviderConfig(
   providerId: string,
   payload: ProviderConfigUpdate,
 ): Promise<ProviderConfig> {
-  return apiRequest<ProviderConfig>(`/providers/${encodeURIComponent(providerId)}/config`, {
+  return apiRequest<ProviderConfig>(apiPath('providers', providerId, 'config'), {
     method: 'PUT',
     body: payload,
     keepalive: true,
@@ -22,7 +22,7 @@ export function updateProviderConfig(
 }
 
 export function deleteProviderConfig(providerId: string): Promise<void> {
-  return apiRequest<void>(`/providers/${encodeURIComponent(providerId)}/config`, {
+  return apiRequest<void>(apiPath('providers', providerId, 'config'), {
     method: 'DELETE',
   });
 }
@@ -31,7 +31,7 @@ export function testProvider(
   providerId: string,
   payload: ProviderTestRequest,
 ): Promise<ProviderTestResponse> {
-  return apiRequest<ProviderTestResponse>(`/providers/${encodeURIComponent(providerId)}/test`, {
+  return apiRequest<ProviderTestResponse>(apiPath('providers', providerId, 'test'), {
     method: 'POST',
     body: payload,
   });

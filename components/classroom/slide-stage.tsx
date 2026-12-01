@@ -3,7 +3,6 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
-import { downloadMediaBlob } from '@/lib/api/media';
 import type {
   ClassroomIllustration,
   ClassroomSlideCanvas,
@@ -14,6 +13,7 @@ import {
   extractSlideText,
 } from '@/lib/classroom/slide-text';
 import { useFitScale } from '@/lib/classroom/use-fit-scale';
+import type { MediaObjectUrlLoader } from '@/lib/hooks/use-media-object-url-cache';
 import { cn } from '@/lib/utils/cn';
 
 function qualityLabel(illustration?: ClassroomIllustration | null): string {
@@ -21,27 +21,38 @@ function qualityLabel(illustration?: ClassroomIllustration | null): string {
   return typeof score === 'number' ? ` · Q${Math.round(score)}` : '';
 }
 
-function useIllustrationUrl(illustration?: ClassroomIllustration | null) {
+function useIllustrationUrl(
+  illustration: ClassroomIllustration | null | undefined,
+  loadIllustration: MediaObjectUrlLoader,
+) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const mediaId = illustration?.mediaId;
+  const version = illustration
+    ? `${illustration.sha256 ?? ''}|${illustration.updatedAt ?? ''}`
+    : '';
 
   useEffect(() => {
     let cancelled = false;
-    let objectUrl: string | null = null;
     setUrl(null);
     setFailed(false);
-    if (!illustration?.mediaId) {
+    if (!mediaId) {
       return () => {
         cancelled = true;
       };
     }
-    downloadMediaBlob(illustration.mediaId)
-      .then((blob) => {
+    // The classroom-level cache owns the object URL: it survives scene switches
+    // and is revoked in bulk when the classroom unmounts.
+    loadIllustration(mediaId, version)
+      .then((objectUrl) => {
         if (cancelled) {
           return;
         }
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
+        if (objectUrl) {
+          setUrl(objectUrl);
+        } else {
+          setFailed(true);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -50,31 +61,26 @@ function useIllustrationUrl(illustration?: ClassroomIllustration | null) {
       });
     return () => {
       cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
     };
-  }, [
-    illustration?.mediaId,
-    illustration?.sha256,
-    illustration?.updatedAt,
-  ]);
+  }, [mediaId, version, loadIllustration]);
 
   return {
     url,
     failed,
-    loading: Boolean(illustration?.mediaId) && !url && !failed,
+    loading: Boolean(mediaId) && !url && !failed,
   };
 }
 
 export function SlideStage({
   canvas,
   illustration = null,
+  loadIllustration,
   hiddenElementIds = [],
   highlightedElementId = null,
 }: {
   canvas: ClassroomSlideCanvas;
   illustration?: ClassroomIllustration | null;
+  loadIllustration: MediaObjectUrlLoader;
   hiddenElementIds?: string[];
   highlightedElementId?: string | null;
 }) {
@@ -92,7 +98,7 @@ export function SlideStage({
     : '"Microsoft YaHei", "PingFang SC", sans-serif';
   const mobile = extractSlideText(elements);
   const mobileBullets = extractSlideBulletItems(elements);
-  const artwork = useIllustrationUrl(illustration);
+  const artwork = useIllustrationUrl(illustration, loadIllustration);
 
   return (
     <>

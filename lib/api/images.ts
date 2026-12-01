@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api/client';
+import { apiPath, apiRequest } from '@/lib/api/client';
 import type { GenerationJob, IllustrationGeneratePayload } from '@/lib/api/types';
 
 export function generateClassroomIllustrations(
@@ -6,7 +6,7 @@ export function generateClassroomIllustrations(
   payload: IllustrationGeneratePayload = {},
 ): Promise<GenerationJob> {
   return apiRequest<GenerationJob>(
-    `/courses/${courseId}/classroom/illustrations`,
+    apiPath('courses', courseId, 'classroom', 'illustrations'),
     { method: 'POST', body: payload },
   );
 }
@@ -17,7 +17,7 @@ export function generateSceneIllustration(
   payload: IllustrationGeneratePayload = {},
 ): Promise<GenerationJob> {
   return apiRequest<GenerationJob>(
-    `/courses/${courseId}/classroom/scenes/${sceneId}/illustration`,
+    apiPath('courses', courseId, 'classroom', 'scenes', sceneId, 'illustration'),
     { method: 'POST', body: payload },
   );
 }

@@ -36,6 +36,9 @@ export function KnowledgeWorkspace() {
     courses,
     assets,
     total,
+    hasMoreAssets,
+    isLoadingMoreAssets,
+    loadMoreAssets,
     assetsQuery,
     detailQuery,
     uploadMutation,
@@ -88,7 +91,10 @@ export function KnowledgeWorkspace() {
             isSearchActive={Boolean(debouncedSearch)}
             isLoading={assetsQuery.isLoading}
             isError={assetsQuery.isError}
+            hasMore={hasMoreAssets}
+            isLoadingMore={isLoadingMoreAssets}
             onRetry={() => assetsQuery.refetch()}
+            onLoadMore={loadMoreAssets}
             onPreview={setPreviewAssetId}
             onDownload={handleDownload}
             onEdit={setEditingAsset}

@@ -1,11 +1,11 @@
-import { apiRequest } from '@/lib/api/client';
+import { apiPath, apiRequest } from '@/lib/api/client';
 import type { GenerationJob, NarrationGeneratePayload } from '@/lib/api/types';
 
 export function generateClassroomNarration(
   courseId: string,
   payload: NarrationGeneratePayload = {},
 ): Promise<GenerationJob> {
-  return apiRequest<GenerationJob>(`/courses/${courseId}/classroom/narration`, {
+  return apiRequest<GenerationJob>(apiPath('courses', courseId, 'classroom', 'narration'), {
     method: 'POST',
     body: payload,
   });
@@ -17,7 +17,7 @@ export function generateSceneNarration(
   payload: NarrationGeneratePayload = {},
 ): Promise<GenerationJob> {
   return apiRequest<GenerationJob>(
-    `/courses/${courseId}/classroom/scenes/${sceneId}/narration`,
+    apiPath('courses', courseId, 'classroom', 'scenes', sceneId, 'narration'),
     { method: 'POST', body: payload },
   );
 }

@@ -32,6 +32,14 @@ export class ApiNetworkError extends Error {
   }
 }
 
+/**
+ * 拼接路径段并逐段做百分号编码：ID 里的 `/`、`?`、`#`、空格等字符
+ * 不会破坏 URL，普通 UUID / slug 则原样可读。
+ */
+export function apiPath(...segments: string[]): string {
+  return `/${segments.map((segment) => encodeURIComponent(segment)).join('/')}`;
+}
+
 export interface RequestOptions extends Omit<RequestInit, 'body' | 'headers'> {
   body?: unknown;
   headers?: HeadersInit;

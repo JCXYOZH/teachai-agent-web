@@ -5,7 +5,10 @@ const clientMock = vi.hoisted(() => ({
   apiStreamRequest: vi.fn(),
 }));
 
-vi.mock('@/lib/api/client', () => {
+vi.mock('@/lib/api/client', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api/client')>(
+    '@/lib/api/client',
+  );
   class ApiError extends Error {
     readonly status: number;
     readonly code: string;
@@ -19,7 +22,7 @@ vi.mock('@/lib/api/client', () => {
       this.details = details;
     }
   }
-  return { ...clientMock, ApiError };
+  return { ...clientMock, apiPath: actual.apiPath, ApiError };
 });
 
 import { streamCourseChatMessage } from '@/lib/api/chat';

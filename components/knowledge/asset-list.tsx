@@ -19,7 +19,10 @@ export function AssetList({
   isSearchActive,
   isLoading,
   isError,
+  hasMore,
+  isLoadingMore,
   onRetry,
+  onLoadMore,
   onPreview,
   onDownload,
   onEdit,
@@ -30,12 +33,20 @@ export function AssetList({
   isSearchActive: boolean;
   isLoading: boolean;
   isError: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
   onRetry: () => void;
+  onLoadMore: () => void;
   onPreview: (id: string) => void;
   onDownload: (asset: Asset) => void;
   onEdit: (asset: Asset) => void;
   onDelete: (asset: Asset) => void;
 }) {
+  // 首屏失败才整体报错；「加载更多」失败时保留已加载的素材，只在底部给出重试。
+  const initialLoadFailed = isError && assets.length === 0;
+  const loadMoreFailed = isError && assets.length > 0;
+  const showLoadMore = hasMore || isLoadingMore || loadMoreFailed;
+
   return (
     <>
       <div className='flex items-center justify-between border-b border-ink/10 px-4 py-3 sm:px-5'>
@@ -47,7 +58,7 @@ export function AssetList({
       </span>
     </div>
 
-    {isError ? (
+    {initialLoadFailed ? (
       <div className='px-5 py-10 text-center'>
         <p className='text-sm text-ink/50'>素材加载失败，请检查后端服务。</p>
         <Button variant='outline' size='sm' className='mt-4' onClick={() => onRetry()}>
@@ -155,10 +166,21 @@ export function AssetList({
             );
           })}
         </div>
-        {total > assets.length ? (
-          <p className='border-t border-ink/10 px-5 py-3 text-[0.65rem] text-ink/30'>
-            当前展示最近 {assets.length} 份素材，共 {total} 份。
-          </p>
+        {showLoadMore ? (
+          <div className='flex flex-col items-center gap-2 border-t border-ink/10 px-5 py-4'>
+            <p className='text-[0.65rem] text-ink/30'>
+              已展示 {assets.length} 份{hasMore ? `，共 ${total} 份` : ''}
+              {loadMoreFailed ? '，后续素材加载失败' : ''}
+            </p>
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={isLoadingMore}
+              onClick={onLoadMore}
+            >
+              {isLoadingMore ? '加载中…' : loadMoreFailed ? '重试加载更多' : '加载更多'}
+            </Button>
+          </div>
         ) : null}
       </div>
     ) : (

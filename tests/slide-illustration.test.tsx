@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SlideStage } from '@/components/classroom/slide-stage';
 import { downloadMediaBlob } from '@/lib/api/media';
 import { generateSceneIllustration } from '@/lib/api/images';
+import { useMediaObjectUrlCache } from '@/lib/hooks/use-media-object-url-cache';
 import type {
   ClassroomIllustration,
   ClassroomSlideCanvas,
@@ -65,6 +67,39 @@ const illustration: ClassroomIllustration = {
   alt: '神经网络的深墨绿教学插画',
 };
 
+function sequentialBlobUrls() {
+  let counter = 0;
+  const createObjectUrl = vi.fn(() => `blob:illustration-${(counter += 1)}`);
+  const revokeObjectUrl = vi.fn();
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: createObjectUrl,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    value: revokeObjectUrl,
+  });
+  return { createObjectUrl, revokeObjectUrl };
+}
+
+function IllustrationHarness({
+  value = illustration,
+  hiddenElementIds,
+}: {
+  value?: ClassroomIllustration | null;
+  hiddenElementIds?: string[];
+} = {}) {
+  const { load } = useMediaObjectUrlCache();
+  return (
+    <SlideStage
+      canvas={canvas}
+      illustration={value}
+      loadIllustration={load}
+      hiddenElementIds={hiddenElementIds}
+    />
+  );
+}
+
 function stubBlobUrl() {
   const createObjectUrl = vi.fn(() => 'blob:illustration-preview');
   const revokeObjectUrl = vi.fn();
@@ -109,7 +144,7 @@ describe('SlideStage illustration', () => {
       new Blob(['image'], { type: 'image/webp' }),
     );
 
-    render(<SlideStage canvas={canvas} illustration={illustration} />);
+    render(<IllustrationHarness />);
 
     expect(
       await screen.findByAltText('神经网络的深墨绿教学插画'),
@@ -118,15 +153,98 @@ describe('SlideStage illustration', () => {
     expect(downloadMediaBlob).toHaveBeenCalledTimes(1);
     expect(createObjectUrl).toHaveBeenCalledTimes(1);
   });
+
+  it('reuses the classroom-level object URL across scene switches and releases it on unmount', async () => {
+    const { createObjectUrl, revokeObjectUrl } = sequentialBlobUrls();
+    vi.mocked(downloadMediaBlob).mockResolvedValue(
+      new Blob(['image'], { type: 'image/webp' }),
+    );
+
+    function Classroom() {
+      const { load } = useMediaObjectUrlCache();
+      const [sceneId, setSceneId] = useState('scene-1');
+      return (
+        <>
+          <button
+            type='button'
+            onClick={() => setSceneId(sceneId === 'scene-1' ? 'scene-2' : 'scene-1')}
+          >
+            switch scene
+          </button>
+          {sceneId === 'scene-1' ? (
+            <SlideStage
+              canvas={canvas}
+              illustration={illustration}
+              loadIllustration={load}
+            />
+          ) : (
+            <SlideStage canvas={canvas} illustration={null} loadIllustration={load} />
+          )}
+        </>
+      );
+    }
+
+    const { unmount } = render(<Classroom />);
+    expect(await screen.findByAltText('神经网络的深墨绿教学插画')).toHaveAttribute(
+      'src',
+      'blob:illustration-1',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'switch scene' }));
+    expect(screen.queryByAltText('神经网络的深墨绿教学插画')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'switch scene' }));
+    expect(await screen.findByAltText('神经网络的深墨绿教学插画')).toHaveAttribute(
+      'src',
+      'blob:illustration-1',
+    );
+    expect(downloadMediaBlob).toHaveBeenCalledTimes(1);
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrl).not.toHaveBeenCalled();
+
+    unmount();
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:illustration-1');
+  });
+
+  it('downloads a fresh blob and revokes the stale URL after regeneration', async () => {
+    const { createObjectUrl, revokeObjectUrl } = sequentialBlobUrls();
+    vi.mocked(downloadMediaBlob).mockResolvedValue(
+      new Blob(['image'], { type: 'image/webp' }),
+    );
+
+    const { rerender } = render(<IllustrationHarness />);
+    expect(await screen.findByAltText('神经网络的深墨绿教学插画')).toHaveAttribute(
+      'src',
+      'blob:illustration-1',
+    );
+
+    rerender(
+      <IllustrationHarness
+        value={{
+          ...illustration,
+          sha256: 'b'.repeat(64),
+          updatedAt: '2026-10-30T13:00:00+00:00',
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByAltText('神经网络的深墨绿教学插画')).toHaveAttribute(
+        'src',
+        'blob:illustration-2',
+      ),
+    );
+    expect(downloadMediaBlob).toHaveBeenCalledTimes(2);
+    expect(createObjectUrl).toHaveBeenCalledTimes(2);
+    expect(revokeObjectUrl).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:illustration-1');
+  });
 });
 
 describe('SlideStage mobile playback', () => {
   it('applies reveal visibility to the mobile bullet list', () => {
     const { container } = render(
-      <SlideStage
-        canvas={canvas}
-        hiddenElementIds={['scene-1-bullet-1']}
-      />,
+      <IllustrationHarness value={null} hiddenElementIds={['scene-1-bullet-1']} />,
     );
 
     const mobileBullet = container.querySelector('li');
@@ -141,9 +259,8 @@ describe('SlideStage mobile playback', () => {
     );
 
     render(
-      <SlideStage
-        canvas={canvas}
-        illustration={{ ...illustration, quality: { score: 34, status: 'low' } }}
+      <IllustrationHarness
+        value={{ ...illustration, quality: { score: 34, status: 'low' } }}
       />,
     );
 
@@ -158,9 +275,8 @@ describe('SlideStage mobile playback', () => {
     );
 
     render(
-      <SlideStage
-        canvas={canvas}
-        illustration={{ ...illustration, quality: { score: 91, status: 'ok' } }}
+      <IllustrationHarness
+        value={{ ...illustration, quality: { score: 91, status: 'ok' } }}
       />,
     );
 

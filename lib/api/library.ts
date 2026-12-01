@@ -1,4 +1,4 @@
-import { apiDownload, apiRequest } from '@/lib/api/client';
+import { apiDownload, apiPath, apiRequest } from '@/lib/api/client';
 import { saveBlobAsFile } from '@/lib/utils/download';
 import type {
   Asset,
@@ -53,11 +53,11 @@ export function createFolder(name: string): Promise<Folder> {
 }
 
 export function updateFolder(id: string, name: string): Promise<Folder> {
-  return apiRequest<Folder>(`/folders/${id}`, { method: 'PATCH', body: { name } });
+  return apiRequest<Folder>(apiPath('folders', id), { method: 'PATCH', body: { name } });
 }
 
 export function deleteFolder(id: string): Promise<void> {
-  return apiRequest<void>(`/folders/${id}`, { method: 'DELETE' });
+  return apiRequest<void>(apiPath('folders', id), { method: 'DELETE' });
 }
 
 export function listCourses(params: CourseListParams = {}): Promise<CourseListResponse> {
@@ -76,15 +76,15 @@ export function createCourse(payload: CoursePayload): Promise<Course> {
 }
 
 export function getCourse(id: string): Promise<Course> {
-  return apiRequest<Course>(`/courses/${id}`);
+  return apiRequest<Course>(apiPath('courses', id));
 }
 
 export function updateCourse(id: string, payload: Partial<CoursePayload>): Promise<Course> {
-  return apiRequest<Course>(`/courses/${id}`, { method: 'PATCH', body: payload });
+  return apiRequest<Course>(apiPath('courses', id), { method: 'PATCH', body: payload });
 }
 
 export function deleteCourse(id: string): Promise<void> {
-  return apiRequest<void>(`/courses/${id}`, { method: 'DELETE' });
+  return apiRequest<void>(apiPath('courses', id), { method: 'DELETE' });
 }
 
 export function listAssets(params: AssetListParams = {}): Promise<AssetListResponse> {
@@ -100,15 +100,15 @@ export function listAssets(params: AssetListParams = {}): Promise<AssetListRespo
 }
 
 export function getAsset(id: string): Promise<AssetDetail> {
-  return apiRequest<AssetDetail>(`/assets/${id}`);
+  return apiRequest<AssetDetail>(apiPath('assets', id));
 }
 
 export function updateAsset(id: string, payload: AssetUpdatePayload): Promise<Asset> {
-  return apiRequest<Asset>(`/assets/${id}`, { method: 'PATCH', body: payload });
+  return apiRequest<Asset>(apiPath('assets', id), { method: 'PATCH', body: payload });
 }
 
 export function deleteAsset(id: string): Promise<void> {
-  return apiRequest<void>(`/assets/${id}`, { method: 'DELETE' });
+  return apiRequest<void>(apiPath('assets', id), { method: 'DELETE' });
 }
 
 export function uploadAsset(file: File, courseId?: string, folderId?: string): Promise<Asset> {
@@ -128,7 +128,7 @@ export function searchLibrary(q: string, limit = 8): Promise<SearchResponse> {
 }
 
 export async function downloadAsset(asset: Asset): Promise<void> {
-  const blob = await apiDownload(`/assets/${asset.id}/download`);
+  const blob = await apiDownload(apiPath('assets', asset.id, 'download'));
   saveBlobAsFile(blob, asset.filename);
 }
 
