@@ -118,7 +118,7 @@ export function UploadPanel({
           {uploading ? '正在解析并写入书架…' : '拖入文件，或点击选择'}
         </p>
         <p className='mt-2 font-mono text-[0.48rem] uppercase tracking-[0.16em] text-chalk/30'>
-          PDF · DOCX · PPTX · MD · TXT
+          PDF · DOCX · PPTX · MD · TXT · PNG · JPG · WEBP
         </p>
       </div>
       <input
@@ -134,7 +134,7 @@ export function UploadPanel({
         }}
       />
       <p className='relative mt-3 text-[0.65rem] leading-5 text-chalk/30'>
-        上传即解析，单个文件上限 {formatBytes(MAX_UPLOAD_BYTES)}。文件写入本地磁盘，下载必须经过鉴权。
+        上传即解析，图片会自动 OCR；单个文件上限 {formatBytes(MAX_UPLOAD_BYTES)}。文件写入本地磁盘，下载必须经过鉴权。
       </p>
     </div>
   );

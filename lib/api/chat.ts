@@ -4,7 +4,12 @@ import {
   apiRequest,
   apiStreamRequest,
 } from '@/lib/api/client';
-import type { ChatReply, ChatSendPayload, ChatThread } from '@/lib/api/types';
+import type {
+  ChatMessageAudio,
+  ChatReply,
+  ChatSendPayload,
+  ChatThread,
+} from '@/lib/api/types';
 
 export interface ChatStreamHandlers {
   onDelta?: (text: string) => void;
@@ -173,6 +178,16 @@ export async function streamCourseChatMessage(
     );
   }
   return reply;
+}
+
+export function generateChatMessageAudio(
+  courseId: string,
+  messageId: string,
+): Promise<ChatMessageAudio> {
+  return apiRequest<ChatMessageAudio>(
+    apiPath('courses', courseId, 'chat', 'messages', messageId, 'audio'),
+    { method: 'POST' },
+  );
 }
 
 export function clearCourseChat(courseId: string): Promise<void> {

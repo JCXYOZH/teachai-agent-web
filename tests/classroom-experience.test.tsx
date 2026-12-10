@@ -38,6 +38,7 @@ const libraryApi = vi.hoisted(() => ({
 const chatApi = vi.hoisted(() => ({
   getCourseChat: vi.fn(),
   sendCourseChatMessage: vi.fn(),
+  generateChatMessageAudio: vi.fn(),
   clearCourseChat: vi.fn(),
 }));
 

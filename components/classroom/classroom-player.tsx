@@ -24,6 +24,7 @@ export function ClassroomPlayer({ classroom }: { classroom: Classroom }) {
   const [sceneIndex, setSceneIndex] = useState(0);
   const scene = scenes[sceneIndex];
   const audioCache = useMediaObjectUrlCache();
+  const chatAudioCache = useMediaObjectUrlCache();
   const illustrationCache = useMediaObjectUrlCache();
 
   const playback = useClassroomPlayback(scene?.actions ?? [], scene?.id ?? '', {
@@ -157,6 +158,7 @@ export function ClassroomPlayer({ classroom }: { classroom: Classroom }) {
         stageTitle={classroom.name}
         sceneId={scene.id}
         sceneTitle={scene.title}
+        loadAudio={chatAudioCache.load}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
       />

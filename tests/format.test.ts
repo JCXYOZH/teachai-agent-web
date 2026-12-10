@@ -20,5 +20,7 @@ describe('library formatting helpers', () => {
     expect(assetStatusLabel('ready')).toBe('已解析');
     expect(assetStatusLabel('empty')).toBe('无文本');
     expect(assetStatusLabel('failed')).toBe('解析失败');
+    expect(assetStatusLabel('ready', '.png')).toBe('OCR 完成');
+    expect(assetStatusLabel('empty', '.jpg')).toBe('未识别到文字');
   });
 });

@@ -1,9 +1,10 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Send, Trash2, X } from 'lucide-react';
+import { Copy, Loader2, RotateCcw, Send, Square, Trash2, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 
 import { ChatMarkdown } from '@/components/classroom/chat-markdown';
 import {
@@ -13,7 +14,10 @@ import {
 } from '@/lib/api/chat';
 import { ApiError } from '@/lib/api/client';
 import type { ChatMessage } from '@/lib/api/types';
+import { useChatAudio } from '@/lib/hooks/use-chat-audio';
+import type { MediaObjectUrlLoader } from '@/lib/hooks/use-media-object-url-cache';
 import { cn } from '@/lib/utils/cn';
+import { copyText } from '@/lib/utils/clipboard';
 
 export const CHAT_MAX_MESSAGE_CHARS = 2000;
 
@@ -23,6 +27,7 @@ interface TeacherChatProps {
   stageTitle?: string | null;
   sceneId?: string | null;
   sceneTitle?: string | null;
+  loadAudio?: MediaObjectUrlLoader;
   open: boolean;
   onClose: () => void;
 }
@@ -89,6 +94,7 @@ export function TeacherChat({
   stageTitle,
   sceneId,
   sceneTitle,
+  loadAudio,
   open,
   onClose,
 }: TeacherChatProps) {
@@ -104,7 +110,9 @@ export function TeacherChat({
   const [remaining, setRemaining] = useState<number | null>(null);
   const [dailyLimit, setDailyLimit] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef(open);
   const captions = groupedCaptions(messages);
+  const chatAudio = useChatAudio({ courseId, enabled: open, loadAudio });
 
   const queryClient = useQueryClient();
   const threadQuery = useQuery({
@@ -135,6 +143,7 @@ export function TeacherChat({
   }, [threadQuery.data, threadQuery.dataUpdatedAt]);
 
   useEffect(() => {
+    openRef.current = open;
     if (!open) {
       setConfirmingClear(false);
       setNotice(null);
@@ -175,6 +184,8 @@ export function TeacherChat({
       setNotice(`问题已超出 ${CHAT_MAX_MESSAGE_CHARS} 字上限，请删减后再发送。`);
       return;
     }
+    chatAudio.stop();
+    void chatAudio.prime();
     setDraft('');
     setPendingQuestion(message);
     setStreamingAnswer(null);
@@ -198,6 +209,9 @@ export function TeacherChat({
       setRemaining(result.remaining_today);
       setDailyLimit(result.daily_limit);
       refreshThread();
+      if (openRef.current) {
+        void chatAudio.play(result.reply.id, result.reply.audio_media_id);
+      }
     } catch (error) {
       setNotice(describeChatError(error));
       setDraft(message);
@@ -206,7 +220,24 @@ export function TeacherChat({
       setStreamingAnswer(null);
       setSending(false);
     }
-  }, [courseId, draft, includeMaterials, refreshThread, sceneId, sending, stageId]);
+  }, [
+    chatAudio,
+    courseId,
+    draft,
+    includeMaterials,
+    refreshThread,
+    sceneId,
+    sending,
+    stageId,
+  ]);
+
+  const handleCopy = useCallback(async (content: string) => {
+    if (await copyText(content)) {
+      toast.success('已复制回答');
+    } else {
+      toast.error('复制失败，请手动选择回答文本');
+    }
+  }, []);
 
   const handleClear = useCallback(async () => {
     if (clearing) {
@@ -214,6 +245,7 @@ export function TeacherChat({
     }
     setClearing(true);
     setNotice(null);
+    chatAudio.stop();
     try {
       await clearCourseChat(courseId);
       setMessages([]);
@@ -224,7 +256,7 @@ export function TeacherChat({
     } finally {
       setClearing(false);
     }
-  }, [clearing, courseId, refreshThread]);
+  }, [chatAudio, clearing, courseId, refreshThread]);
 
   if (!open || typeof document === 'undefined') {
     return null;
@@ -315,6 +347,71 @@ export function TeacherChat({
                     <ChatMarkdown content={message.content} />
                   </div>
                 )}
+                {!isUser ? (
+                  <div className='mt-2 flex max-w-[92%] flex-wrap items-center justify-between gap-2 border-t border-chalk/10 pt-2'>
+                    <button
+                      type='button'
+                      aria-label='复制回答'
+                      onClick={() => void handleCopy(message.content)}
+                      className='inline-flex h-7 items-center gap-1.5 border border-chalk/12 px-2 font-mono text-[0.5rem] uppercase tracking-[0.1em] text-chalk/40 transition-colors hover:border-chalk/30 hover:text-chalk'
+                    >
+                      <Copy className='h-3 w-3' />
+                      复制
+                    </button>
+                    <button
+                      type='button'
+                      aria-label={
+                        chatAudio.loadingMessageId === message.id
+                          ? '正在生成语音'
+                          : chatAudio.activeMessageId === message.id
+                            ? '停止播放'
+                            : chatAudio.errorMessageId === message.id
+                              ? '重试语音'
+                              : chatAudio.blockedMessageId === message.id
+                                ? '点击播放语音'
+                                : '播放语音'
+                      }
+                      disabled={chatAudio.loadingMessageId === message.id}
+                      onClick={() => {
+                        if (chatAudio.activeMessageId === message.id) {
+                          chatAudio.stop();
+                        } else {
+                          void chatAudio.play(message.id, message.audio_media_id);
+                        }
+                      }}
+                      className='inline-flex h-7 items-center gap-1.5 border border-chalk/12 px-2 font-mono text-[0.5rem] uppercase tracking-[0.1em] text-chalk/40 transition-colors hover:border-chalk/30 hover:text-chalk disabled:cursor-wait disabled:opacity-55'
+                    >
+                      {chatAudio.loadingMessageId === message.id ? (
+                        <Loader2 className='h-3 w-3 animate-spin' />
+                      ) : chatAudio.activeMessageId === message.id ? (
+                        <Square className='h-3 w-3' />
+                      ) : chatAudio.errorMessageId === message.id ? (
+                        <RotateCcw className='h-3 w-3' />
+                      ) : (
+                        <Volume2 className='h-3 w-3' />
+                      )}
+                      {chatAudio.loadingMessageId === message.id
+                        ? '生成语音'
+                        : chatAudio.activeMessageId === message.id
+                          ? '停止播放'
+                          : chatAudio.errorMessageId === message.id
+                            ? '重试语音'
+                            : chatAudio.blockedMessageId === message.id
+                              ? '点击播放'
+                              : '播放语音'}
+                    </button>
+                  </div>
+                ) : null}
+                {!isUser && chatAudio.blockedMessageId === message.id ? (
+                  <p className='mt-1 text-[0.5rem] text-ochre/70'>
+                    浏览器阻止了自动播放，请点击播放。
+                  </p>
+                ) : null}
+                {!isUser && chatAudio.errorMessageId === message.id ? (
+                  <p className='mt-1 text-[0.5rem] text-ember/75'>
+                    语音生成失败，请重试。
+                  </p>
+                ) : null}
                 {!isUser && message.scene_title ? (
                   <p className='mt-1 text-[0.5rem] text-chalk/25'>
                     场景：{message.scene_title}

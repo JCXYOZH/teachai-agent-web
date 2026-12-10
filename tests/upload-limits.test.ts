@@ -14,6 +14,9 @@ describe('asset upload limits', () => {
 
   it('keeps the supported extension whitelist', () => {
     expect(isSupportedFile(fileOf('notes.markdown', 10))).toBe(true);
+    expect(isSupportedFile(fileOf('scan.png', 10))).toBe(true);
+    expect(isSupportedFile(fileOf('photo.jpeg', 10))).toBe(true);
+    expect(isSupportedFile(fileOf('diagram.webp', 10))).toBe(true);
     expect(isSupportedFile(fileOf('setup.exe', 10))).toBe(false);
   });
 });

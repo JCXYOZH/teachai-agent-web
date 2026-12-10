@@ -1,10 +1,13 @@
 'use client';
 
 import { Download, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { getAssetBlob } from '@/lib/api/library';
 import type { Asset, AssetDetail } from '@/lib/api/types';
+import { isImageExtension } from '@/lib/utils/asset-files';
 import { assetStatusLabel, formatBytes, formatFileKind } from '@/lib/utils/format';
 
 export function AssetDetailDialog({
@@ -22,6 +25,47 @@ export function AssetDetailDialog({
   onClose: () => void;
   onDownload: (asset: Asset) => void;
 }) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
+  const isImage = Boolean(asset && isImageExtension(asset.extension));
+
+  useEffect(() => {
+    let disposed = false;
+    let objectUrl: string | null = null;
+    setPreviewUrl(null);
+    setPreviewError(false);
+    if (!open || !asset || !isImageExtension(asset.extension)) {
+      setPreviewLoading(false);
+      return undefined;
+    }
+    setPreviewLoading(true);
+    getAssetBlob(asset.id)
+      .then((blob) => {
+        if (disposed) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setPreviewUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!disposed) {
+          setPreviewError(true);
+        }
+      })
+      .finally(() => {
+        if (!disposed) {
+          setPreviewLoading(false);
+        }
+      });
+    return () => {
+      disposed = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [asset, open]);
+
   return (
   <Dialog
     open={open}
@@ -55,6 +99,24 @@ export function AssetDetailDialog({
       <p className='py-8 text-center text-sm text-ember'>素材详情加载失败。</p>
     ) : asset ? (
       <div className='space-y-5'>
+        {isImage ? (
+          <div className='border border-ink/10 bg-white/45 p-3'>
+            {previewLoading ? (
+              <div className='flex min-h-[12rem] items-center justify-center'>
+                <Loader2 className='h-5 w-5 animate-spin text-ember' />
+              </div>
+            ) : previewError ? (
+              <p className='py-10 text-center text-xs text-ember'>原图预览加载失败。</p>
+            ) : previewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previewUrl}
+                alt={asset.filename}
+                className='mx-auto max-h-[28rem] max-w-full object-contain'
+              />
+            ) : null}
+          </div>
+        ) : null}
         <div className='grid grid-cols-2 gap-3 border border-ink/10 bg-paper/40 p-4 sm:grid-cols-4'>
           <div>
             <p className='font-mono text-[0.46rem] uppercase tracking-[0.14em] text-ink/25'>Chars</p>
@@ -70,7 +132,7 @@ export function AssetDetailDialog({
           </div>
           <div>
             <p className='font-mono text-[0.46rem] uppercase tracking-[0.14em] text-ink/25'>Status</p>
-            <p className='mt-1 text-sm text-ink/65'>{assetStatusLabel(asset.extraction_status)}</p>
+            <p className='mt-1 text-sm text-ink/65'>{assetStatusLabel(asset.extraction_status, asset.extension)}</p>
           </div>
         </div>
         {asset.truncated ? (
@@ -97,6 +159,9 @@ export function AssetDetailDialog({
                 <div key={`${section.locator.kind}-${index}`} className='border border-ink/10 bg-paper/35 p-3'>
                   <p className='font-mono text-[0.48rem] uppercase tracking-[0.12em] text-ember/75'>
                     {section.locator.label ?? section.locator.kind}
+                    {typeof section.locator.confidence === 'number'
+                      ? ` · ${Math.round(section.locator.confidence * 100)}%`
+                      : ''}
                   </p>
                   <p className='mt-2 line-clamp-3 text-xs leading-5 text-ink/45'>{section.text}</p>
                 </div>

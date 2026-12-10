@@ -1,12 +1,25 @@
-import { BookOpen, FileText, FileType2, Presentation } from 'lucide-react';
+import { BookOpen, FileText, FileType2, ImageIcon, Presentation } from 'lucide-react';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-const supportedExtensions = new Set(['pdf', 'docx', 'pptx', 'md', 'markdown', 'txt']);
+const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'webp']);
+const supportedExtensions = new Set([
+  'pdf',
+  'docx',
+  'pptx',
+  'md',
+  'markdown',
+  'txt',
+  ...imageExtensions,
+]);
 
 export function isSupportedFile(file: File): boolean {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   return supportedExtensions.has(extension);
+}
+
+export function isImageExtension(extension: string): boolean {
+  return imageExtensions.has(extension.replace(/^\./, '').toLowerCase());
 }
 
 export function isOversizedFile(file: File): boolean {
@@ -14,6 +27,9 @@ export function isOversizedFile(file: File): boolean {
 }
 
 export function fileIcon(extension: string) {
+  if (isImageExtension(extension)) {
+    return ImageIcon;
+  }
   if (extension === '.pptx') {
     return Presentation;
   }

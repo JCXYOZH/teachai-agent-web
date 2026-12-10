@@ -29,8 +29,28 @@ import { formatBytes } from '@/lib/utils/format';
 export const ASSET_PAGE_SIZE = 100;
 
 function uploadErrorReason(error: unknown): string {
-  if (error instanceof ApiError && error.code === 'FILE_TOO_LARGE') {
-    return `超过 ${formatBytes(MAX_UPLOAD_BYTES)} 上限`;
+  if (error instanceof ApiError) {
+    if (error.code === 'FILE_TOO_LARGE') {
+      return `超过 ${formatBytes(MAX_UPLOAD_BYTES)} 上限`;
+    }
+    if (error.code === 'OCR_UNAVAILABLE') {
+      return '图片识别服务暂不可用，请稍后重试';
+    }
+    if (error.code === 'OCR_TIMEOUT') {
+      return '图片识别超时，请稍后重试';
+    }
+    if (error.code === 'IMAGE_TYPE_MISMATCH') {
+      return '图片内容与文件扩展名不匹配';
+    }
+    if (error.code === 'IMAGE_TOO_LARGE') {
+      return '图片尺寸超过识别上限';
+    }
+    if (error.code === 'IMAGE_INVALID') {
+      return '图片文件损坏或格式不受支持';
+    }
+    if (error.code === 'OCR_PROVIDER_ERROR' || error.code === 'OCR_INVALID_RESPONSE') {
+      return '图片识别服务返回异常，请稍后重试';
+    }
   }
   return errorMessage(error, '上传失败，请检查文件类型与大小');
 }
@@ -152,7 +172,7 @@ export function useKnowledgeWorkspace() {
     }
 
     if (files.some((file) => !isSupportedFile(file))) {
-      toast.error('仅支持 PDF、DOCX、PPTX、Markdown 与 TXT');
+      toast.error('仅支持 PDF、DOCX、PPTX、Markdown、TXT 与 PNG/JPG/WebP 图片');
     }
 
     const candidates = files.filter(isSupportedFile);

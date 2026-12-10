@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAT_MAX_MESSAGE_CHARS, TeacherChat } from '@/components/classroom/teacher-chat';
 import { ApiError } from '@/lib/api/client';
@@ -12,16 +12,43 @@ const chatApi = vi.hoisted(() => ({
   getCourseChat: vi.fn(),
   sendCourseChatMessage: vi.fn(),
   streamCourseChatMessage: vi.fn(),
+  generateChatMessageAudio: vi.fn(),
   clearCourseChat: vi.fn(),
 }));
 
+const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+);
+
 vi.mock('@/lib/api/chat', () => chatApi);
+vi.mock('@/lib/utils/clipboard', () => clipboard);
+vi.mock('sonner', () => ({ toast }));
+
+const audioPlay = vi.fn(async () => undefined);
+const audioInstances: FakeAudio[] = [];
+
+class FakeAudio {
+  src = '';
+  muted = false;
+  preload = '';
+  currentTime = 0;
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  play = vi.fn(async () => audioPlay());
+  pause = vi.fn();
+
+  constructor() {
+    audioInstances.push(this);
+  }
+}
 
 function message(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: 'message-1',
     role: 'user',
     content: 'QUESTION',
+    audio_media_id: null,
     stage_id: 'stage-1',
     stage_title: '极限与连续',
     stage_index: 2,
@@ -56,8 +83,10 @@ function renderChat(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const loadAudio = vi.fn(async () => 'blob:chat-audio');
   return {
     client,
+    loadAudio,
     ...render(
       <QueryClientProvider client={client}>
         <TeacherChat
@@ -66,6 +95,7 @@ function renderChat(
           stageTitle='极限与连续'
           sceneId='scene-2'
           sceneTitle='检查理解'
+          loadAudio={loadAudio}
           open
           onClose={() => {}}
           {...overrides}
@@ -78,7 +108,31 @@ function renderChat(
 beforeEach(() => {
   chatApi.getCourseChat.mockReset();
   chatApi.streamCourseChatMessage.mockReset();
+  chatApi.generateChatMessageAudio.mockReset();
+  chatApi.generateChatMessageAudio.mockResolvedValue({
+    message_id: 'a1',
+    media_id: 'audio-1',
+    content_url: '/api/v1/media/audio-1/content',
+    format: 'mp3',
+    mime_type: 'audio/mpeg',
+    size_bytes: 10,
+    duration_ms: 1000,
+    voice: 'zh-CN-XiaoxiaoNeural',
+    created: true,
+  });
   chatApi.clearCourseChat.mockReset();
+  clipboard.copyText.mockReset();
+  clipboard.copyText.mockResolvedValue(true);
+  toast.success.mockReset();
+  toast.error.mockReset();
+  audioPlay.mockReset();
+  audioPlay.mockResolvedValue(undefined);
+  audioInstances.length = 0;
+  vi.stubGlobal('Audio', FakeAudio);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('TeacherChat', () => {
@@ -474,6 +528,103 @@ describe('TeacherChat', () => {
     expect(screen.getByText('OLD-MESSAGE')).toBeInTheDocument();
     expect(screen.getByText('APPENDED-REPLY')).toBeInTheDocument();
     expect(screen.getAllByText('为什么取趋近？')).toHaveLength(1);
+  });
+
+  it('copies an assistant answer', async () => {
+    chatApi.getCourseChat.mockResolvedValue(
+      thread([
+        message({
+          id: 'a1',
+          role: 'assistant',
+          content: '可复制的教师回答',
+        }),
+      ]),
+    );
+
+    renderChat();
+    await screen.findByText('可复制的教师回答');
+    await userEvent.click(screen.getByRole('button', { name: '复制回答' }));
+
+    expect(clipboard.copyText).toHaveBeenCalledWith('可复制的教师回答');
+    expect(toast.success).toHaveBeenCalledWith('已复制回答');
+  });
+
+  it('plays and stops a stored assistant answer', async () => {
+    chatApi.getCourseChat.mockResolvedValue(
+      thread([
+        message({
+          id: 'a1',
+          role: 'assistant',
+          content: '需要朗读的教师回答',
+        }),
+      ]),
+    );
+
+    const { loadAudio } = renderChat();
+    await screen.findByText('需要朗读的教师回答');
+    await userEvent.click(screen.getByRole('button', { name: '播放语音' }));
+
+    await waitFor(() => {
+      expect(chatApi.generateChatMessageAudio).toHaveBeenCalledWith('course-1', 'a1');
+      expect(loadAudio).toHaveBeenCalledWith('audio-1');
+      expect(screen.getByRole('button', { name: '停止播放' })).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: '停止播放' }));
+    expect(screen.getByRole('button', { name: '播放语音' })).toBeInTheDocument();
+    expect(audioInstances.some((audio) => audio.pause.mock.calls.length > 0)).toBe(true);
+  });
+
+  it('automatically plays a newly completed answer', async () => {
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: '自动播放' }),
+      reply: message({ id: 'a1', role: 'assistant', content: '新回答' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
+    chatApi.streamCourseChatMessage.mockResolvedValue(reply);
+
+    const { loadAudio } = renderChat();
+    await screen.findByText('还没有提问。');
+    await userEvent.type(screen.getByLabelText('向老师提问'), '自动播放{enter}');
+
+    await waitFor(() => {
+      expect(chatApi.generateChatMessageAudio).toHaveBeenCalledWith('course-1', 'a1');
+      expect(loadAudio).toHaveBeenCalledWith('audio-1');
+      expect(screen.getByRole('button', { name: '停止播放' })).toBeInTheDocument();
+    });
+  });
+
+  it('offers a manual play fallback when autoplay is blocked', async () => {
+    audioPlay.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
+    const reply: ChatReply = {
+      course_id: 'course-1',
+      session_id: 'session-1',
+      question: message({ id: 'q1', role: 'user', content: '阻止播放' }),
+      reply: message({ id: 'a1', role: 'assistant', content: '被阻止的回答' }),
+      daily_limit: 200,
+      daily_used: 1,
+      remaining_today: 199,
+    };
+    chatApi.getCourseChat
+      .mockResolvedValueOnce(thread([]))
+      .mockResolvedValueOnce(threadAfter(reply));
+    chatApi.streamCourseChatMessage.mockResolvedValue(reply);
+
+    renderChat();
+    await screen.findByText('还没有提问。');
+    await userEvent.type(screen.getByLabelText('向老师提问'), '阻止播放{enter}');
+
+    expect(
+      await screen.findByRole('button', { name: '点击播放语音' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('浏览器阻止了自动播放，请点击播放。')).toBeInTheDocument();
   });
 
   it('does not load anything while closed', () => {

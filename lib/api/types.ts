@@ -100,11 +100,13 @@ export interface Asset {
 }
 
 export interface AssetSectionLocator {
-  kind: 'page' | 'slide' | 'document' | 'lines';
+  kind: 'page' | 'slide' | 'document' | 'lines' | 'image';
   index?: number;
   start?: number;
   end?: number;
   label?: string;
+  confidence?: number;
+  box?: number[][];
 }
 
 export interface AssetSection {
@@ -559,6 +561,7 @@ export interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  audio_media_id: string | null;
   stage_id: string | null;
   stage_title: string | null;
   stage_index: number | null;
@@ -567,6 +570,18 @@ export interface ChatMessage {
   provider_id: string | null;
   model_name: string | null;
   created_at: string;
+}
+
+export interface ChatMessageAudio {
+  message_id: string;
+  media_id: string;
+  content_url: string;
+  format: string;
+  mime_type: string;
+  size_bytes: number;
+  duration_ms: number | null;
+  voice: string;
+  created: boolean;
 }
 
 export interface ChatThread {

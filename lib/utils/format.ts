@@ -33,12 +33,18 @@ export function formatFileKind(extension: string): string {
   return extension.replace(/^\./, '').toUpperCase() || 'FILE';
 }
 
-export function assetStatusLabel(status: 'ready' | 'empty' | 'failed'): string {
+export function assetStatusLabel(
+  status: 'ready' | 'empty' | 'failed',
+  extension = '',
+): string {
+  const isImage = ['.png', '.jpg', '.jpeg', '.webp'].includes(
+    extension.toLowerCase(),
+  );
   if (status === 'ready') {
-    return '已解析';
+    return isImage ? 'OCR 完成' : '已解析';
   }
   if (status === 'empty') {
-    return '无文本';
+    return isImage ? '未识别到文字' : '无文本';
   }
-  return '解析失败';
+  return isImage ? 'OCR 失败' : '解析失败';
 }

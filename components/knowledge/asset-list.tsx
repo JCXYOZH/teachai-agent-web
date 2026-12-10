@@ -119,7 +119,7 @@ export function AssetList({
                         : 'border-ochre/30 bg-ochre/10 text-ink/45',
                     )}
                   >
-                    {assetStatusLabel(asset.extraction_status)}
+                    {assetStatusLabel(asset.extraction_status, asset.extension)}
                   </span>
                 </div>
 

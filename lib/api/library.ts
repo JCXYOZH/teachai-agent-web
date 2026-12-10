@@ -127,9 +127,14 @@ export function searchLibrary(q: string, limit = 8): Promise<SearchResponse> {
   return apiRequest<SearchResponse>(`/search${queryString({ q, limit })}`);
 }
 
+export function getAssetBlob(assetId: string): Promise<Blob> {
+  return apiDownload(apiPath('assets', assetId, 'download'));
+}
+
 export async function downloadAsset(asset: Asset): Promise<void> {
-  const blob = await apiDownload(apiPath('assets', asset.id, 'download'));
+  const blob = await getAssetBlob(asset.id);
   saveBlobAsFile(blob, asset.filename);
 }
 
-export const ACCEPTED_UPLOAD_TYPES = '.pdf,.docx,.pptx,.md,.markdown,.txt';
+export const ACCEPTED_UPLOAD_TYPES =
+  '.pdf,.docx,.pptx,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp';
