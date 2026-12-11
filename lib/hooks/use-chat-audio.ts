@@ -107,7 +107,7 @@ export function useChatAudio({
   );
 
   const play = useCallback(
-    async (messageId: string, existingMediaId?: string | null) => {
+    async (messageId: string) => {
       if (!enabled) {
         return;
       }
@@ -119,9 +119,11 @@ export function useChatAudio({
       audio.pause();
       setActiveMessageId(null);
 
-      let mediaId = existingMediaId || resolvedMediaIdsRef.current.get(messageId);
+      let mediaId = resolvedMediaIdsRef.current.get(messageId);
       try {
         if (!mediaId) {
+          // The idempotent endpoint also verifies that the stored media file still
+          // exists and rebuilds it when database metadata outlives the file.
           const generated = await generateChatMessageAudio(courseId, messageId);
           mediaId = generated.media_id;
           resolvedMediaIdsRef.current.set(messageId, mediaId);

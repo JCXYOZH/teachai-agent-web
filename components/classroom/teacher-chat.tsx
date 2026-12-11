@@ -210,7 +210,7 @@ export function TeacherChat({
       setDailyLimit(result.daily_limit);
       refreshThread();
       if (openRef.current) {
-        void chatAudio.play(result.reply.id, result.reply.audio_media_id);
+        void chatAudio.play(result.reply.id);
       }
     } catch (error) {
       setNotice(describeChatError(error));
@@ -376,7 +376,7 @@ export function TeacherChat({
                         if (chatAudio.activeMessageId === message.id) {
                           chatAudio.stop();
                         } else {
-                          void chatAudio.play(message.id, message.audio_media_id);
+                          void chatAudio.play(message.id);
                         }
                       }}
                       className='inline-flex h-7 items-center gap-1.5 border border-chalk/12 px-2 font-mono text-[0.5rem] uppercase tracking-[0.1em] text-chalk/40 transition-colors hover:border-chalk/30 hover:text-chalk disabled:cursor-wait disabled:opacity-55'

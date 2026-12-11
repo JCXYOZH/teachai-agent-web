@@ -549,13 +549,14 @@ describe('TeacherChat', () => {
     expect(toast.success).toHaveBeenCalledWith('已复制回答');
   });
 
-  it('plays and stops a stored assistant answer', async () => {
+  it('refreshes a stored assistant answer before playback', async () => {
     chatApi.getCourseChat.mockResolvedValue(
       thread([
         message({
           id: 'a1',
           role: 'assistant',
           content: '需要朗读的教师回答',
+          audio_media_id: 'stale-media-id',
         }),
       ]),
     );
